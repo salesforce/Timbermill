@@ -6,12 +6,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
+import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.awaitility.Awaitility;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import com.datorama.oss.timbermill.common.TaskParser;
 import com.datorama.oss.timbermill.pipe.MockPipe;
 import com.datorama.oss.timbermill.unit.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -63,6 +65,40 @@ public class EventLoggerTest {
 		assertNull(startEvent.getTaskId(), startEvent.getPrimaryId());
 		assertNull(startEvent.getParentId());
 		assertEquals(TEST, startEvent.getStrings().get(BOOTSTRAP));
+	}
+
+	@Test
+	public void testFalconTaskIdsUsePlainIdsForEventCorrelation() {
+		String task = "query-task";
+		String wrappedTask = TaskParser.toString(ImmutablePair.of(task, null));
+		String wrappedParent = "{\"left\":\"parent-task\",\"right\":{\"traceId\":123}}";
+
+		assertEquals(task, el.startEvent(wrappedTask, QUERY, wrappedParent, EMPTY_LOG_PARAMS, true, null));
+		assertEquals(task, el.logParams(EMPTY_LOG_PARAMS, wrappedTask));
+		assertEquals(task, el.successEvent(wrappedTask, EMPTY_LOG_PARAMS));
+		assertEquals(task, el.endWithError(new IllegalStateException(FAIL_MESSAGE), wrappedTask, LogParams.create()));
+		Awaitility.await().atMost(10, TimeUnit.SECONDS).until(() -> mockPipe.getCollectedEvents().size() == 4);
+
+		List<Event> events = mockPipe.getCollectedEvents();
+		assertEquals("parent-task", events.get(0).getParentId());
+		for (Event event : events) {
+			assertEquals(task, event.getTaskId());
+		}
+
+		try (TimberLogContext ignored = new TimberLogContext(wrappedTask)) {
+			assertEquals(task, el.getCurrentTaskId());
+		}
+		assertNull(el.getCurrentTaskId());
+	}
+
+	@Test
+	public void testTaskParserPreservesPlainIdsAndOpaqueTraceContext() {
+		String wrapped = "{\"left\":\"task\",\"right\":{\"traceId\":123}}";
+		assertEquals("task", TaskParser.extractTaskId(wrapped));
+		assertEquals(wrapped, TaskParser.toString(TaskParser.getTaskIdContextPair(wrapped)));
+		assertEquals("plain-task", TaskParser.extractTaskId("plain-task"));
+		assertEquals("{legacy", TaskParser.extractTaskId("{legacy"));
+		assertNull(TaskParser.extractTaskId(null));
 	}
 
 	@Test

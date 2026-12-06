@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.datorama.oss.timbermill.common.Constants;
+import com.datorama.oss.timbermill.common.TaskParser;
 import com.datorama.oss.timbermill.pipe.BlackHolePipe;
 import com.datorama.oss.timbermill.pipe.EventOutputPipe;
 import com.datorama.oss.timbermill.pipe.StatisticsCollectorOutputPipe;
@@ -86,7 +87,8 @@ final class EventLogger {
 		}
 		try {
 			addStaticParams(logParams);
-			Event event = createStartEvent(taskId, logParams, parentTaskId, isOngoingTask, name, dateToDelete);
+			Event event = createStartEvent(TaskParser.extractTaskId(taskId), logParams,
+					TaskParser.extractTaskId(parentTaskId), isOngoingTask, name, dateToDelete);
 			return submitEvent(event);
 		} catch (Throwable throwable){
 			LOG.error("Was unable to send event to Timbermill", throwable);
@@ -97,7 +99,7 @@ final class EventLogger {
 	void successEvent(String taskId) {
 		if (!taskIdStack.isEmpty()) {
 			String latestTaskId = taskIdStack.peek();
-			if (latestTaskId != null && latestTaskId.equals(taskId)) {
+			if (latestTaskId != null && latestTaskId.equals(TaskParser.extractTaskId(taskId))) {
 				successEvent();
 			}
 		}
@@ -112,7 +114,7 @@ final class EventLogger {
 			logParams = LogParams.create();
 		}
 		try{
-			Event event = createSuccessEvent(ongoingTaskId, logParams);
+			Event event = createSuccessEvent(TaskParser.extractTaskId(ongoingTaskId), logParams);
 			return submitEvent(event);
 		} catch (Throwable throwable){
 			LOG.error("Was unable to send event to Timbermill", throwable);
@@ -123,7 +125,7 @@ final class EventLogger {
 	void endWithError(String taskId, Throwable t) {
 		if (!taskIdStack.isEmpty()) {
 			String latestTaskId = taskIdStack.peek();
-			if (latestTaskId != null && latestTaskId.equals(taskId)) {
+			if (latestTaskId != null && latestTaskId.equals(TaskParser.extractTaskId(taskId))) {
 				endWithError(t);
 			}
 		}
@@ -138,7 +140,7 @@ final class EventLogger {
 			logParams = LogParams.create();
 		}
 		try{
-			Event event = createErrorEvent(t, ongoingTaskId, logParams);
+			Event event = createErrorEvent(t, TaskParser.extractTaskId(ongoingTaskId), logParams);
 			return submitEvent(event);
 		} catch (Throwable throwable){
 			LOG.error("Was unable to send event to Timbermill", throwable);
@@ -151,7 +153,8 @@ final class EventLogger {
 			logParams = LogParams.create();
 		}
 		try{
-			Event event = createSpotEvent(taskId, name, logParams, status, dateToDelete, parentTaskId);
+			Event event = createSpotEvent(TaskParser.extractTaskId(taskId), name, logParams, status,
+					dateToDelete, TaskParser.extractTaskId(parentTaskId));
 			return submitEvent(event);
 		} catch (Throwable throwable){
 			LOG.error("Was unable to send event to Timbermill", throwable);
@@ -168,7 +171,7 @@ final class EventLogger {
 			logParams = LogParams.create();
 		}
 		try{
-			Event event = createInfoEvent(logParams, ongoingTaskId);
+			Event event = createInfoEvent(logParams, TaskParser.extractTaskId(ongoingTaskId));
 			return submitEvent(event);
 		} catch (Throwable throwable){
 			LOG.error("Was unable to send event to Timbermill", throwable);
@@ -225,11 +228,11 @@ final class EventLogger {
 	}
 
 	void addIdToContext(String ongoingTaskId) {
-		taskIdStack.push(ongoingTaskId);
+		taskIdStack.push(TaskParser.extractTaskId(ongoingTaskId));
 	}
 
 	void removeIdFromContext(String ongoingTaskId) {
-		if (!taskIdStack.isEmpty() && taskIdStack.peek().equals(ongoingTaskId)){
+		if (!taskIdStack.isEmpty() && taskIdStack.peek().equals(TaskParser.extractTaskId(ongoingTaskId))){
 			taskIdStack.pop();
 		}
 		else{
